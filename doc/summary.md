@@ -105,3 +105,7 @@ if (process.env.NODE_ENV === 'development') {
 | MODULES_DEV_PUBLIC_URL | 公共 URL | 自动生成 |
 | CURRENT_VERSION | 当前版本 | 从 package.json 读取 |
 | OPEN_CURRENT_VERSION | 是否在 URL 中显示版本号 | true |
+| REMOTE_ONLY | 为 `true` 时按远程组件精简产物构建：入口替换为内置 `lib/remote-entry.js`（不挂载文档站），且不产出 `index.html` | 未设置（全量产物） |
+
+> 精简产物用于 npm 发布后的远程加载与在线示例渲染；完整文档站产物不要设置 `REMOTE_ONLY`。
+

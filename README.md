@@ -22,6 +22,7 @@ modules-dev 是一个强大的组件开发辅助工具，为你的远程组件�
 - **命令行工具**：提供 `modules-dev-create` 和 `modules-dev-libs-init` 快速创建组件目录结构
 - **模块联邦支持**：内置 Webpack Module Federation 支持，方便远程组件开发
 - **灵活的路径配置**：通过环境变量自定义组件目录和别名
+- **开发服务发现远程组件**：`CracoRemoteComponentsPlugin` 让本地 `craco start` 提供 `GET /remote-module-config.json`（`{ name, url, tpl, version }`，与 `@kne/npm-tools entryHtml` 的构建产物同构，`url` 取当前请求的 origin 加 `MODULES_DEV_PUBLIC_URL`），宿主（如应用中心关联应用）本地联调无需先构建
 
 #### 应用场景
 
@@ -44,19 +45,6 @@ module.exports = {
     }]
 };
 ```
-
-远程组件项目可选开启 React Compiler（**默认关闭**）。编译器与 runtime 已内置在 `@kne/modules-dev` 的依赖里，业务项目**不需要安装任何额外包**，React 18 / 19 都适用，只需加一个字段：
-
-```js
-module.exports = {
-    plugins: [{
-        plugin: CracoRemoteComponentsPlugin,
-        options: {reactCompiler: true}
-    }]
-};
-```
-
-也可传对象覆盖编译器选项（如 `reactCompiler: {compilationMode: 'annotation'}`）。开启后会自动处理 Babel 插件顺序、构建缓存标识、自带 runtime 的解析路径与模块联邦单例。详细说明见 `doc/api.md` 的「reactCompiler」一节。
 
 ##### 组件库项目
 
@@ -131,6 +119,10 @@ if (process.env.NODE_ENV === 'development') {
 | MODULES_DEV_PUBLIC_URL | 公共 URL | 自动生成 |
 | CURRENT_VERSION | 当前版本 | 从 package.json 读取 |
 | OPEN_CURRENT_VERSION | 是否在 URL 中显示版本号 | true |
+| REMOTE_ONLY | 为 `true` 时按远程组件精简产物构建：入口替换为内置 `lib/remote-entry.js`（不挂载文档站），且不产出 `index.html` | 未设置（全量产物） |
+
+> 精简产物用于 npm 发布后的远程加载与在线示例渲染；完整文档站产物不要设置 `REMOTE_ONLY`。
+
 
 
 ### 示例
@@ -356,7 +348,7 @@ render(<HighlightExample />);
 ### API
 
 ```js
-const {CracoRemoteComponentsPlugin, CracoLibsExamplePlugin, CracoIsolateCopiedWebpackCachePlugin, env} = require('@kne/modules-dev');
+const {CracoRemoteComponentsPlugin, CracoLibsExamplePlugin, env} = require('@kne/modules-dev');
 ```
 
 #### CracoRemoteComponentsPlugin
@@ -370,10 +362,50 @@ CSS Modules 类名从 2.4.21 起会对「内层 getLocalIdent（含 CRA 内部�
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
 | middleware | 中间件配置 | object | undefined |
+| reactCompiler | React Compiler 开关，默认关闭；业务项目零额外安装、React 18/19 自动适配 | boolean / object | false |
 
-#### CracoIsolateCopiedWebpackCachePlugin
+#### reactCompiler（仅 CracoRemoteComponentsPlugin）
 
-将 webpack filesystem cache 的 `name` / `version` 绑定到当前 `appDir`，避免 workplace 拷贝原仓 `.cache` 后复用带原仓绝对路径的 pack（会去编译原仓 `src`，报 JSX preset 未开启）。`CracoRemoteComponentsPlugin` / `CracoLibsExamplePlugin` 已默认启用，一般不必再手动加。
+默认关闭，不配置时构建行为与旧版本完全一致。`babel-plugin-react-compiler@1.0.0` 与 `react-compiler-runtime@1.0.0` 已作为 `@kne/modules-dev` 的固定版本依赖内置，**业务项目不需要安装、升级或声明任何额外包**，也不需要区分自己用的是 React 18 还是 19。
+
+在 `craco.config.js` 里显式加一个字段即可开启：
+
+```js
+const {CracoRemoteComponentsPlugin} = require("@kne/modules-dev");
+
+module.exports = {
+    plugins: [{
+        plugin: CracoRemoteComponentsPlugin,
+        options: {reactCompiler: true}
+    }]
+};
+```
+
+也支持写在配置顶层（`module.exports = { reactCompiler: true, plugins: [...] }`），两种写法等价，插件 options 优先。
+
+###### React 18 / 19 的兼容方式
+
+编译器默认以 `target: '18'` 生成对 `react-compiler-runtime` 的引用，这份 runtime 由 modules-dev 提供，并通过追加 `resolve.modules` 让业务项目无需安装也能解析到（不用 `resolve.alias`，以保留产物里的原始包名给模块联邦做 shared 匹配）。它在 React 19 下会自动委托给 `React.__COMPILER_RUNTIME.c`（即 React 19 原生的 `useMemoCache`，与官方 `react/compiler-runtime` 等价），在 React 17/18 下回退到 `React.useMemo`，因此对宿主 React 主版本不敏感，很适合发 CDN 的 remote 产物。
+
+如果明确希望走 React 19 内置的 `react/compiler-runtime`（要求业务项目的 react 提供该子路径），可显式设置 `target: '19'`；缺失时会给出明确报错并提示去掉该配置。
+
+传对象可覆盖编译器选项，字段原样透传给 `babel-plugin-react-compiler`：
+
+| 属性名 | 说明 | 类型 | 默认值 |
+|-----|----|----|-----|
+| target | 最低 React 版本，取值 17 / 18 / 19；设为 19 时改用 react 内置 runtime | string | `18`（统一使用自带 runtime） |
+| compilationMode | 设为 `annotation` 时只编译带 `"use memo"` 的组件 | string | 编译器默认 |
+| panicThreshold | 违反 Rules of React 时的处理方式 | string | `none`（跳过问题组件，不阻断构建） |
+| plugin | 自定义编译器插件模块名或路径 | string | `babel-plugin-react-compiler`（内置） |
+| 其它 | 任意 React Compiler 配置，如 `sources`、`gating` | - | - |
+
+默认插件强制使用 modules-dev 内置的 1.0.0，业务项目里残留的旧版或 beta 编译器不会生效，保证各 remote 产物一致；只有显式设置 `plugin` 才改用业务项目自己提供的编译器（这种情况下才需要业务项目自行安装）。
+
+开启后 modules-dev 会做五件事：从自身依赖解析编译器插件并 unshift 到 app 源码 babel-loader 的 `plugins[0]`，保证早于 `react-refresh/babel` 与 JSX preset，且不影响处理 node_modules 的那条规则；按编译配置更新 `cacheIdentifier`，避免 `.cache` 复用未编译产物；把自带 runtime 所在的 `node_modules` 追加到 `resolve.modules` 末尾；把 `react-compiler-runtime`（或显式 target 19 时的 `react/compiler-runtime`）加入模块联邦 shared 单例；包装并保留业务方原有的 MF `middleware`。
+
+验证方式：React DevTools 里组件出现 `Memo ✨` 徽标；构建产物能搜到 `compiler-runtime`；首次开启若产物没变化，停服务清项目根 `.cache` 后重启（升级编译器插件后同样建议清一次）。按既有经验，宿主加载的 remote 需要用带此开关的 modules-dev 版本一起重建发版，再改宿主 `defaultVersion`；只升级宿主不会让旧 CDN 产物受益。
+
+关闭只需删掉 `reactCompiler` 或置为 `false`。组件库示例项目（CracoLibsExamplePlugin）暂不覆盖此开关。
 
 #### CracoLibsExamplePlugin
 
@@ -438,6 +470,21 @@ const Entry = createEntry(children);
 | pageProps | 页面属性 | object | - |
 | baseUrl | 基础路径 | string | '' |
 
+`createEntry(WrappedComponents, options)` 的第二个参数：
+
+| 属性名 | 说明 | 类型 | 默认值 |
+|-----|----|----|-----|
+| paths | 追加到「首页」「组件」之后的导航项 `[{ key, path, title, component }]`；`path` 相对 baseUrl（如 `/modules-dev-apis`），`component` 作为该路径的页面渲染，接收与业务组件相同的 props | array | [] |
+
+```js
+// bootstrap.js 开发分支：给开发导航加一个页面
+import('@kne/modules-dev/dist/create-entry.modern').then(module => {
+  const Entry = module.default(App, {
+    paths: [{ key: 'apis', path: '/modules-dev-apis', title: '接口', component: ApiDoc }]
+  });
+});
+```
+
 #### createEntry.ExampleRoutes
 
 示例路由组件，用于渲染组件示例页面。
@@ -445,7 +492,7 @@ const Entry = createEntry(children);
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
 | readme | 组件 README 数据 | object | - |
-| paths | 路径配置列表 | array | - |
+| paths | 路径配置列表 `[{ key, path, title, element }]`；`key` 为 `components` 的项挂组件示例，其余带 `element` 的项在该路径下渲染 `element` | array | - |
 | preset | 全局预设配置 | object | - |
 | themeToken | 主题配置 | object | - |
 | baseUrl | 基础路径 | string | '' |

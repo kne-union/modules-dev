@@ -1,0 +1,9 @@
+.page :global(.core-page-content) {
+  height: calc(100vh - var(--nav-height) - 2 * var(--margin-width, 10px));
+  flex: none;
+}
+
+.view {
+  height: 100%;
+  min-height: 0;
+}

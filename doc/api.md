@@ -17,7 +17,7 @@ CSS Modules 类名从 2.4.21 起会对「内层 getLocalIdent（含 CRA 内部�
 
 ### reactCompiler（仅 CracoRemoteComponentsPlugin）
 
-默认关闭，不配置时构建行为与旧版本完全一致。`babel-plugin-react-compiler@1.0.0` 与 `react-compiler-runtime@1.0.0` 已作为 `@kne/modules-dev` 的固定版本依赖内置，**业务项目不需要安装、升级或声明任何额外包**，也不需要区分自己用的是 React 18 还是 19。
+默认关闭，不配置时构建行为与旧版本完全一致。React Compiler 由构建链路执行：`@kne/react-scripts` 应用源码走 SWC 时写入 `jsc.transform.reactCompiler`；旧版 Babel 链路仍注入 `babel-plugin-react-compiler@1.0.0`。`react-compiler-runtime@1.0.0` 已作为 `@kne/modules-dev` 的固定版本依赖内置，**业务项目不需要安装、升级或声明任何额外包**，也不需要区分自己用的是 React 18 还是 19。
 
 在 `craco.config.js` 里显式加一个字段即可开启：
 
@@ -40,19 +40,19 @@ module.exports = {
 
 如果明确希望走 React 19 内置的 `react/compiler-runtime`（要求业务项目的 react 提供该子路径），可显式设置 `target: '19'`；缺失时会给出明确报错并提示去掉该配置。
 
-传对象可覆盖编译器选项，字段原样透传给 `babel-plugin-react-compiler`：
+传对象可覆盖编译器选项。SWC 链路透传给 `jsc.transform.reactCompiler`，旧 Babel 链路透传给 `babel-plugin-react-compiler`：
 
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
 | target | 最低 React 版本，取值 17 / 18 / 19；设为 19 时改用 react 内置 runtime | string | `18`（统一使用自带 runtime） |
 | compilationMode | 设为 `annotation` 时只编译带 `"use memo"` 的组件 | string | 编译器默认 |
 | panicThreshold | 违反 Rules of React 时的处理方式 | string | `none`（跳过问题组件，不阻断构建） |
-| plugin | 自定义编译器插件模块名或路径 | string | `babel-plugin-react-compiler`（内置） |
+| plugin | 自定义 Babel 编译器插件模块名或路径；仅旧 Babel 链路可用 | string | `babel-plugin-react-compiler`（内置） |
 | 其它 | 任意 React Compiler 配置，如 `sources`、`gating` | - | - |
 
 默认插件强制使用 modules-dev 内置的 1.0.0，业务项目里残留的旧版或 beta 编译器不会生效，保证各 remote 产物一致；只有显式设置 `plugin` 才改用业务项目自己提供的编译器（这种情况下才需要业务项目自行安装）。
 
-开启后 modules-dev 会做五件事：从自身依赖解析编译器插件并 unshift 到 app 源码 babel-loader 的 `plugins[0]`，保证早于 `react-refresh/babel` 与 JSX preset，且不影响处理 node_modules 的那条规则；按编译配置更新 `cacheIdentifier`，避免 `.cache` 复用未编译产物；把自带 runtime 所在的 `node_modules` 追加到 `resolve.modules` 末尾；把 `react-compiler-runtime`（或显式 target 19 时的 `react/compiler-runtime`）加入模块联邦 shared 单例；包装并保留业务方原有的 MF `middleware`。
+开启后 modules-dev 会做这些事：定位 app 源码编译规则（优先 SWC 的 `jsc.transform.react`，否则回退旧 Babel 的 `babel-preset-react-app`），写入编译器配置且不影响 node_modules 规则；Babel 链路还会按编译配置更新 `cacheIdentifier`；把自带 runtime 所在的 `node_modules` 追加到 `resolve.modules` 末尾；把 `react-compiler-runtime`（或显式 target 19 时的 `react/compiler-runtime`）加入模块联邦 shared 单例；包装并保留业务方原有的 MF `middleware`。
 
 验证方式：React DevTools 里组件出现 `Memo ✨` 徽标；构建产物能搜到 `compiler-runtime`；首次开启若产物没变化，停服务清项目根 `.cache` 后重启（升级编译器插件后同样建议清一次）。按既有经验，宿主加载的 remote 需要用带此开关的 modules-dev 版本一起重建发版，再改宿主 `defaultVersion`；只升级宿主不会让旧 CDN 产物受益。
 
@@ -126,15 +126,37 @@ const Entry = createEntry(children);
 | 属性名 | 说明 | 类型 | 默认值 |
 |-----|----|----|-----|
 | paths | 追加到「首页」「组件」之后的导航项 `[{ key, path, title, component }]`；`path` 相对 baseUrl（如 `/modules-dev-apis`），`component` 作为该路径的页面渲染，接收与业务组件相同的 props | array | [] |
+| apiDoc | 开发导航的接口文档。默认嗅探 `/open-api.json`，只有拿到 OpenAPI 文档才显示「接口」；拿不到则不显示。`false` 关闭；字符串或 `{ url }` 指定文档地址。`paths` 已包含 `key: 'apis'` 或 `/modules-dev-apis` 时不追加内置页 | boolean \| string \| object | true |
+
+开发导航在「接口」后固定追加「终端」（`/modules-dev-terminal`）。接口因嗅探失败而隐藏时，终端仍排在「组件」后面。页面按 `@kne/react-scripts` 终端分区：顶栏显示编译状态，左侧是主 `--cmd`，右侧是 Errors、Warnings、其余命令和浏览器日志。Local 地址行右侧的「安装 MCP」会弹出安装指引：先给出当前页的绝对地址 `{origin}/modules-dev-mcp`，再按 Cursor、WorkBuddy、Claude、VS Code、Codex 等客户端给出不含令牌的配置，并附示例提问。该页和下面的日志接口只在 `craco start` 开发态提供。
 
 ```js
-// bootstrap.js 开发分支：给开发导航加一个页面
+// bootstrap.js 开发分支：默认在检测到 OpenAPI 文档后显示「接口」
 import('@kne/modules-dev/dist/create-entry.modern').then(module => {
-  const Entry = module.default(App, {
-    paths: [{ key: 'apis', path: '/modules-dev-apis', title: '接口', component: ApiDoc }]
-  });
+  const Entry = module.default(App);
 });
 ```
+
+内置接口页用宿主 preset 的 `components-thirdparty` 默认版本加载 `PostCat@OpenApiView`，不要再固定旧版本。
+
+### 开发日志与 MCP
+
+`CracoRemoteComponentsPlugin` 在开发服务上收集浏览器 console / 未捕获异常、`--cmd` 后端输出和编译错误警告。缓存默认 5000 条，超出后丢掉最旧记录。浏览器挂钩会先调用原来的 `console` 方法，DevTools 仍显示原文。
+
+| 地址 | 说明 |
+|-----|----|
+| `POST /modules-dev-logs` | 浏览器采集脚本上报前端日志 |
+| `GET /modules-dev-logs` | 终端页查询缓存，支持 `since`、`until`、`source`、`level`、`limit`。响应同时带当前 `--cmd` 列表；`hidden` 命令的日志仍可查询，但不出现在终端面板 |
+| `/modules-dev-mcp` | Streamable HTTP MCP，由 `@modelcontextprotocol/server` 与 `@modelcontextprotocol/node` 提供 |
+
+MCP 工具：
+
+| 工具 | 说明 |
+|-----|----|
+| `get_logs` | 按时间查询仍留在缓存中的日志。`since` / `until` 接受 ISO 时间或毫秒时间戳，闭区间；只传 `since` 查到现在，只传 `until` 查到该时刻。可再叠加 `source`、`level`、`limit`。`dedupe: true` 时，`source`、`level`、`command`、`message` 都相同的日志只保留时间最新的一条，然后再应用 `limit`。结果按时间升序 |
+| `watch_logs` | 保持 SSE 流，持续输出之后新产生的日志，直到客户端取消。可用 `source`、`level` 过滤 |
+
+`get_logs` 示例：`{"since":"2026-12-23T08:00:00.000Z","until":"2026-12-23T08:10:00.000Z","source":"frontend","level":"error","dedupe":true}`。已被挤出 5000 条缓存的记录查不到。后端与编译日志需要 `@kne/react-scripts` 把 `--cmd` 输出和 webpack 诊断送到同进程日志桥；未使用 `--cmd` 时后端区为空。
 
 ### createEntry.ExampleRoutes
 

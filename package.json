@@ -1,6 +1,6 @@
 {
   "name": "@kne/modules-dev",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "用于辅助在项目内启动一个规范化组件开发的环境",
   "publishConfig": {
     "access": "public",
@@ -48,6 +48,8 @@
     "@kne/md-doc": "^0.1.23",
     "@kne/react-fetch": "^1.4.3",
     "@kne/react-icon": "^0.1.4",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "ajv": "^8.18.0",
     "babel-plugin-react-compiler": "1.0.0",
     "chokidar": "^3.5.3",
@@ -59,7 +61,8 @@
     "inquirer": "^8.2.4",
     "lodash": "^4.17.21",
     "react-compiler-runtime": "1.0.0",
-    "sass": "^1.75.0"
+    "sass": "^1.75.0",
+    "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@kne/craco": ">=7.0.0",
@@ -85,6 +88,8 @@
   "devDependencies": {
     "@kne/craco": "^7.1.2",
     "@kne/microbundle": "^0.15.4",
+    "@kne/responsive-utils": "^0.1.16",
+    "@modelcontextprotocol/client": "^2.6.0",
     "chai": "^6.2.2",
     "mocha": "^11.7.5"
   }

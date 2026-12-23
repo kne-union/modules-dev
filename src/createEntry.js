@@ -5,7 +5,12 @@ import ensureSlash from '@kne/ensure-slash';
 import {Result, FloatButton} from 'antd';
 import Example from './Example';
 import ExamplePage, {ExampleContent} from './ExamplePage';
+import ApiDoc from './ApiDoc';
+import Terminal from './Terminal';
+import entryIcon from './entry-icon.svg';
+import entryButtonStyle from './entry-button.module.scss';
 import get from 'lodash/get';
+import {hasCustomApiDocPath, loadOpenApiDoc, resolveApiDocOption} from './openApiDoc';
 
 const ModulesIsEmpty = ({readme, baseUrl}) => {
     const location = useLocation();
@@ -22,15 +27,16 @@ const ModulesIsEmpty = ({readme, baseUrl}) => {
     />
 };
 
-const EntryButton = createWithRemoteLoader({
-    modules: ['components-core:Icon']
-})(({remoteModules}) => {
-    const [Icon] = remoteModules;
+const EntryButton = () => {
     const navigate = useNavigate();
-    return <FloatButton icon={<Icon className="icon" type="icon-liangdian"/>} onClick={() => {
-        navigate('/modules-dev-components');
-    }}/>;
-});
+    return <FloatButton
+        className={entryButtonStyle.entry}
+        icon={<img src={entryIcon} alt="" className={entryButtonStyle.icon}/>}
+        onClick={() => {
+            navigate('/modules-dev-components');
+        }}
+    />;
+};
 
 const MainLayout = createWithRemoteLoader({
     modules: ["components-core:Global", "components-core:Layout"]
@@ -75,6 +81,7 @@ const ExampleRoutes = ({
 const createEntry = (WrappedComponents, options = {}) => (({
                                                  remoteModules,
                                                  preset,
+                                                 globalPreset,
                                                  projectName,
                                                  themeToken,
                                                  pageProps,
@@ -82,11 +89,42 @@ const createEntry = (WrappedComponents, options = {}) => (({
                                                  ...props
                                              }) => {
     const [readme, setReadme] = useState({});
+    const [apiDocAvailable, setApiDocAvailable] = useState(false);
+    const runtimePreset = preset || globalPreset;
+    const apiDocOption = resolveApiDocOption(options.apiDoc);
+    const customApiDoc = hasCustomApiDocPath(options.paths);
     useEffect(() => {
         import('readme').then((module) => {
             setReadme(module.__esModule === true ? module.default : module);
         });
     }, []);
+    useEffect(() => {
+        if (!apiDocOption || customApiDoc) {
+            setApiDocAvailable(false);
+            return undefined;
+        }
+        let cancelled = false;
+        loadOpenApiDoc(runtimePreset, apiDocOption.url).then(result => {
+            if (!cancelled) {
+                setApiDocAvailable(!!result.available);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [runtimePreset, apiDocOption && apiDocOption.url, customApiDoc]);
+    const builtinApiDocPath = apiDocAvailable && apiDocOption ? [{
+        key: 'apis',
+        path: `${baseUrl}/modules-dev-apis`,
+        title: '接口',
+        element: <ApiDoc {...props} preset={runtimePreset} globalPreset={globalPreset} apiDocUrl={apiDocOption.url}/>
+    }] : [];
+    const builtinTerminalPath = [{
+        key: 'terminal',
+        path: `${baseUrl}/modules-dev-terminal`,
+        title: '终端',
+        element: <Terminal/>
+    }];
     return <>
         {Object.keys(readme).length > 0 ?
             <ExampleRoutes preset={preset} baseUrl={baseUrl} projectName={projectName} readme={readme}
@@ -95,12 +133,12 @@ const createEntry = (WrappedComponents, options = {}) => (({
                                key: 'index', path: '/', title: '首页'
                            }, {
                                key: 'components', path: `${baseUrl}/modules-dev-components`, title: '组件'
-                           }, ...(options.paths || []).map(({component: Component, path, ...item}) => Object.assign({}, item, {
+                           }, ...builtinApiDocPath, ...builtinTerminalPath, ...(options.paths || []).map(({component: Component, path, ...item}) => Object.assign({}, item, {
                                path: `${baseUrl}${path}`
-                           }, Component ? {element: <Component {...props}/>} : null))]}
+                           }, Component ? {element: <Component {...props} globalPreset={globalPreset}/>} : null))]}
                            themeToken={themeToken}>
-                <WrappedComponents {...props}/><EntryButton/>
-            </ExampleRoutes> : <WrappedComponents {...props}/>}
+                <WrappedComponents {...props} globalPreset={globalPreset}/><EntryButton/>
+            </ExampleRoutes> : <WrappedComponents {...props} globalPreset={globalPreset}/>}
     </>;
 });
 createEntry.Example = Example;

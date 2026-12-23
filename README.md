@@ -493,7 +493,7 @@ import('@kne/modules-dev/dist/create-entry.modern').then(module => {
 
 #### 开发日志与 MCP
 
-`CracoRemoteComponentsPlugin` 在开发服务上收集浏览器 console / 未捕获异常、`--cmd` 后端输出和编译错误警告。缓存默认 5000 条，超出后丢掉最旧记录。浏览器挂钩会先调用原来的 `console` 方法，DevTools 仍显示原文。
+`CracoRemoteComponentsPlugin` 在开发服务上收集浏览器 console / 未捕获异常、`--cmd` 后端输出和编译错误警告。缓存默认 5000 条，超出后丢掉最旧记录。浏览器挂钩会先调用原来的 `console` 方法，DevTools 仍显示原文。前端错误和警告会保留堆栈：参数里的 `Error` 用它自己的 `stack`，否则补上这次 console 调用的调用栈。未捕获异常优先记 `event.error.stack`。终端页默认只显示首行，堆栈与浏览器一样收起，点击后再展开。
 
 | 地址 | 说明 |
 |-----|----|

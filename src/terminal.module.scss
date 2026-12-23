@@ -1,0 +1,408 @@
+@use '~@kne/responsive-utils/scss' as resp;
+
+.screen {
+  @include resp.responsive-container;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - var(--nav-height, 56px));
+  min-height: 360px;
+  padding: 8px;
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.header,
+.panel {
+  border: 1px solid #30363d;
+  border-radius: 12px;
+  background: #0d1117;
+}
+
+.header {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+}
+
+.compiling .header,
+.panel.compiling {
+  border-color: #39c5cf;
+}
+
+.success .header,
+.panel.success {
+  border-color: #3fb950;
+}
+
+.warning .header,
+.panel.warning {
+  border-color: #d29922;
+}
+
+.error .header,
+.panel.error {
+  border-color: #f85149;
+}
+
+.titleRow,
+.status,
+.panelHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 8px;
+  font-weight: 700;
+  color: #0d1117;
+  background: #39c5cf;
+}
+
+.success .badge {
+  background: #3fb950;
+}
+
+.warning .badge {
+  color: #0d1117;
+  background: #d29922;
+}
+
+.error .badge {
+  color: #fff;
+  background: #f85149;
+}
+
+.signature,
+.panelMeta {
+  color: #8b949e;
+}
+
+.signature b,
+.url span:first-child {
+  font-weight: 700;
+}
+
+.url {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  color: #39c5cf;
+}
+
+.url span:first-child {
+  display: inline-block;
+  min-width: 72px;
+  color: #3fb950;
+  font-weight: 700;
+}
+
+.urlValue {
+  min-width: 0;
+  overflow: hidden;
+  color: #39c5cf;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcpToggle {
+  margin-left: auto;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 0 8px;
+  background: transparent;
+  color: #c9d1d9;
+  font: inherit;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.mcpToggle:hover {
+  border-color: #8b949e;
+  color: #fff;
+}
+
+.mcpGuide {
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.mcpGuideRow,
+.mcpCodeHead,
+.mcpPrompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mcpGuideTitle {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mcpClients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mcpClient {
+  padding: 4px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 999px;
+  background: #fff;
+  color: rgba(0, 0, 0, 0.88);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.mcpClient:hover,
+.mcpClientActive {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+
+.mcpClientActive {
+  background: #e6f4ff;
+  font-weight: 500;
+}
+
+.mcpCodeHead {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.mcpCodePath {
+  min-width: 0;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-line;
+  word-break: break-all;
+}
+
+.mcpCodePath strong {
+  color: rgba(0, 0, 0, 0.88);
+  font-weight: 500;
+}
+
+.mcpPrompt {
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f5f5f5;
+}
+
+.mcpPrompt pre {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.mcpGuideText {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.65);
+  line-height: 1.6;
+}
+
+.mcpGuideText + .mcpGuideText {
+  margin-top: 12px;
+}
+
+.mcpGuideRow span:first-child {
+  min-width: 36px;
+  font-weight: 700;
+}
+
+.mcpGuideRow code,
+.mcpGuideText code {
+  color: #1677ff;
+}
+
+.mcpGuideRow code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcpGuideRow button,
+.mcpCodeHead button,
+.mcpPrompt button {
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  padding: 0 8px;
+  background: #fff;
+  color: rgba(0, 0, 0, 0.88);
+  font: inherit;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.mcpGuideRow button {
+  margin-left: auto;
+}
+
+.mcpGuideRow button:hover,
+.mcpCodeHead button:hover,
+.mcpPrompt button:hover {
+  border-color: #1677ff;
+  color: #1677ff;
+}
+
+.mcpGuideCode {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #f5f5f5;
+  color: rgba(0, 0, 0, 0.88);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  white-space: pre;
+}
+
+.status {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.compiling .status {
+  color: #39c5cf;
+}
+
+.success .status {
+  color: #3fb950;
+}
+
+.warning .status {
+  color: #d29922;
+}
+
+.error .status {
+  color: #f85149;
+}
+
+.body {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.left,
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.panelHead {
+  flex-shrink: 0;
+  padding: 8px 10px 0;
+}
+
+.panelTitle {
+  font-weight: 700;
+}
+
+.panel.compiling .panelTitle {
+  color: #39c5cf;
+}
+
+.panel.success .panelTitle {
+  color: #3fb950;
+}
+
+.panel.warning .panelTitle {
+  color: #d29922;
+}
+
+.panel.error .panelTitle {
+  color: #f85149;
+}
+
+.panelBody {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 10px 10px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.line.file {
+  color: #39c5cf;
+  text-decoration: underline;
+}
+
+.line.warning {
+  color: #d29922;
+}
+
+.line.error {
+  color: #f85149;
+}
+
+.line.muted {
+  color: #8b949e;
+}
+
+@include resp.mobile-container {
+  .screen {
+    height: auto;
+    min-height: calc(100vh - var(--nav-height, 56px));
+  }
+
+  .titleRow,
+  .status,
+  .panelHead,
+  .url,
+  .mcpGuideRow,
+  .mcpCodeHead,
+  .mcpPrompt {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mcpToggle,
+  .mcpGuideRow button {
+    margin-left: 0;
+  }
+
+  .body,
+  .left,
+  .right {
+    flex-direction: column;
+  }
+
+  .panel {
+    min-height: 180px;
+  }
+}

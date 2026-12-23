@@ -9,6 +9,7 @@ modules-dev 是一个强大的组件开发辅助工具，为你的远程组件�
 - **模块联邦支持**：内置 Webpack Module Federation 支持，方便远程组件开发
 - **灵活的路径配置**：通过环境变量自定义组件目录和别名
 - **开发服务发现远程组件**：`CracoRemoteComponentsPlugin` 让本地 `craco start` 提供 `GET /remote-module-config.json`（`{ name, url, tpl, version }`，与 `@kne/npm-tools entryHtml` 的构建产物同构，`url` 取当前请求的 origin 加 `MODULES_DEV_PUBLIC_URL`），宿主（如应用中心关联应用）本地联调无需先构建
+- **开发终端与日志 MCP**：开发导航提供「终端」页，收集浏览器 console、后端 `--cmd` 输出和编译诊断；`/modules-dev-mcp` 用官方 Streamable HTTP MCP 按时间查询，并用 SSE 持续输出新日志
 
 ### 应用场景
 
@@ -89,6 +90,8 @@ if (process.env.NODE_ENV === 'development') {
     );
 }
 ```
+
+业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页，Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
 
 ### 命令行工具
 

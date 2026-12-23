@@ -45,6 +45,36 @@ const createWebpackConfig = () => ({
   }
 });
 
+const createSwcWebpackConfig = () => ({
+  mode: 'production',
+  module: {
+    rules: [{
+      oneOf: [
+        {
+          test: /\.(js|mjs|jsx)$/,
+          include: '/project/src',
+          loader: '/fake/@kne/react-scripts/config/swcLoaderCompat.js',
+          options: {
+            jsc: {
+              parser: { syntax: 'ecmascript', jsx: true },
+              transform: { react: { runtime: 'automatic' } }
+            }
+          }
+        },
+        {
+          test: /\.(js|mjs)$/,
+          loader: '/fake/@kne/react-scripts/config/swcLoaderCompat.js',
+          options: {
+            jsc: {
+              parser: { syntax: 'ecmascript', jsx: true }
+            }
+          }
+        }
+      ]
+    }]
+  }
+});
+
 const appLoader = (config) => config.module.rules[0].oneOf[0];
 const depsLoader = (config) => config.module.rules[0].oneOf[1];
 const findFederationPlugin = (cracoConfig) => cracoConfig.plugins.find(
@@ -262,12 +292,43 @@ describe('reactCompiler webpack 注入', () => {
     expect(appLoader(second).options.cacheIdentifier).to.not.equal(appLoader(first).options.cacheIdentifier);
   });
 
-  it('找不到 app babel-loader 时报错而不是静默跳过', () => {
+  it('找不到 app babel-loader 或 swc-loader 时报错而不是静默跳过', () => {
     const webpackConfig = createWebpackConfig();
     webpackConfig.module.rules[0].oneOf = [depsLoader(webpackConfig)];
     expect(() => plugin.overrideWebpackConfig({
       webpackConfig, pluginOptions: { reactCompiler: true }, cracoConfig: {}
-    })).to.throw('没找到 CRA 应用源码的 babel-loader');
+    })).to.throw('没找到 CRA 应用源码的 babel-loader 或 swc-loader');
+  });
+});
+
+describe('reactCompiler SWC 注入', () => {
+  it('只匹配带 jsc.transform.react 的应用源码规则', () => {
+    const config = createSwcWebpackConfig();
+    const found = plugin.findAppSwcLoaders(config);
+    expect(found).to.have.length(1);
+    expect(found[0]).to.equal(appLoader(config));
+  });
+
+  it('开启后写入 jsc.transform.reactCompiler，且不污染依赖侧 SWC 规则', () => {
+    const webpackConfig = createSwcWebpackConfig();
+    plugin.overrideWebpackConfig({
+      webpackConfig, pluginOptions: { reactCompiler: true }, cracoConfig: {}
+    });
+    expect(appLoader(webpackConfig).options.jsc.transform.reactCompiler).to.deep.include({
+      target: '18',
+      panicThreshold: 'none',
+      isDev: false
+    });
+    expect(depsLoader(webpackConfig).options.jsc.transform).to.equal(undefined);
+  });
+
+  it('development 模式默认打开 compiler isDev', () => {
+    const webpackConfig = createSwcWebpackConfig();
+    webpackConfig.mode = 'development';
+    plugin.overrideWebpackConfig({
+      webpackConfig, pluginOptions: { reactCompiler: true }, cracoConfig: {}
+    });
+    expect(appLoader(webpackConfig).options.jsc.transform.reactCompiler.isDev).to.equal(true);
   });
 });
 

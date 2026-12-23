@@ -357,6 +357,34 @@
   word-break: break-word;
 }
 
+.stackToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stackMark {
+  flex: none;
+  width: 0.8em;
+  color: #8b949e;
+}
+
+.stackFrame {
+  padding-left: calc(0.8em + 6px);
+  color: #8b949e;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .line.file {
   color: #39c5cf;
   text-decoration: underline;

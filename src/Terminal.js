@@ -47,6 +47,20 @@ const commandNames = (logs, commands) => {
     return names;
 };
 
+const splitLogStack = message => {
+    const text = String(message || '');
+    const lines = text.split('\n');
+    if (lines.length < 2) {
+        return {summary: text, stack: []};
+    }
+    const stack = lines.slice(1);
+    const hasFrame = stack.some(line => /^\s*at\s+/.test(line) || /@\S+:\d+/.test(line));
+    if (!hasFrame) {
+        return {summary: text, stack: []};
+    }
+    return {summary: lines[0], stack};
+};
+
 const diagnosticLines = (items, tone) => {
     const lines = [];
     items.forEach(item => {
@@ -121,10 +135,15 @@ const buildPanels = (logs, commands) => {
             kind: frontend.some(item => item.level === 'error') ? 'error' : frontend.some(item => item.level === 'warn') ? 'warning' : 'compiling',
             meta: String(frontend.length),
             follow: true,
-            lines: frontend.map(item => ({
-                text: item.message,
-                tone: item.level === 'error' ? 'error' : item.level === 'warn' ? 'warning' : 'log'
-            }))
+            lines: frontend.map((item, index) => {
+                const split = splitLogStack(item.message);
+                return {
+                    id: `${item.time}-${index}`,
+                    text: split.summary,
+                    stack: split.stack,
+                    tone: item.level === 'error' ? 'error' : item.level === 'warn' ? 'warning' : 'log'
+                };
+            })
         });
     }
 
@@ -222,13 +241,14 @@ const McpInstallGuide = ({mcpUrl}) => {
 const Panel = ({panel}) => {
     const bodyRef = useRef(null);
     const stickToBottom = useRef(true);
+    const [expanded, setExpanded] = useState({});
 
     useEffect(() => {
         const node = bodyRef.current;
         if (node && panel.follow && stickToBottom.current) {
             node.scrollTop = node.scrollHeight;
         }
-    }, [panel.lines, panel.follow]);
+    }, [panel.lines, panel.follow, expanded]);
 
     return <section className={`${style.panel} ${style[panel.kind]}`}>
         <div className={style.panelHead}>
@@ -243,10 +263,26 @@ const Panel = ({panel}) => {
                 stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
             }}
         >
-            {panel.lines.map((line, index) => <div
-                key={`${panel.key}-${index}`}
-                className={`${style.line} ${style[line.tone] || ''}`}
-            >{line.text || ' '}</div>)}
+            {panel.lines.map((line, index) => {
+                const key = line.id || `${panel.key}-${index}`;
+                const open = !!expanded[key];
+                const hasStack = Array.isArray(line.stack) && line.stack.length > 0;
+                return <div key={key} className={`${style.line} ${style[line.tone] || ''}`}>
+                    {hasStack ? <button
+                        type="button"
+                        className={style.stackToggle}
+                        aria-expanded={open}
+                        onClick={() => setExpanded(prev => Object.assign({}, prev, {[key]: !prev[key]}))}
+                    >
+                        <span className={style.stackMark}>{open ? '▾' : '▸'}</span>
+                        <span>{line.text || ' '}</span>
+                    </button> : (line.text || ' ')}
+                    {hasStack && open ? line.stack.map((frame, frameIndex) => <div
+                        key={`${key}-frame-${frameIndex}`}
+                        className={style.stackFrame}
+                    >{frame || ' '}</div>) : null}
+                </div>;
+            })}
         </div>
     </section>;
 };

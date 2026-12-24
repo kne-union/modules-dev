@@ -11,6 +11,7 @@ import entryIcon from './entry-icon.svg';
 import entryButtonStyle from './entry-button.module.scss';
 import get from 'lodash/get';
 import {hasCustomApiDocPath, loadOpenApiDoc, resolveApiDocOption} from './openApiDoc';
+import {BusinessErrorBoundary, DevErrorBar} from './devError';
 
 const ModulesIsEmpty = ({readme, baseUrl}) => {
     const location = useLocation();
@@ -119,14 +120,16 @@ const createEntry = (WrappedComponents, options = {}) => (({
         title: '接口',
         element: <ApiDoc {...props} preset={runtimePreset} globalPreset={globalPreset} apiDocUrl={apiDocOption.url}/>
     }] : [];
+    const terminalPath = `${baseUrl}/modules-dev-terminal`;
     const builtinTerminalPath = [{
         key: 'terminal',
-        path: `${baseUrl}/modules-dev-terminal`,
+        path: terminalPath,
         title: '终端',
         element: <Terminal preset={runtimePreset} apiDocUrl={builtinApiDocPath.length ? apiDocOption.url : ''}/>
     }];
     return <>
-        {Object.keys(readme).length > 0 ?
+        {Object.keys(readme).length > 0 ? <>
+            <DevErrorBar terminalPath={terminalPath}/>
             <ExampleRoutes preset={preset} baseUrl={baseUrl} projectName={projectName} readme={readme}
                            pageProps={pageProps}
                            paths={[{
@@ -137,8 +140,11 @@ const createEntry = (WrappedComponents, options = {}) => (({
                                path: `${baseUrl}${path}`
                            }, Component ? {element: <Component {...props} globalPreset={globalPreset}/>} : null))]}
                            themeToken={themeToken}>
-                <WrappedComponents {...props} globalPreset={globalPreset}/><EntryButton/>
-            </ExampleRoutes> : <WrappedComponents {...props} globalPreset={globalPreset}/>}
+                <BusinessErrorBoundary terminalPath={terminalPath}>
+                    <WrappedComponents {...props} globalPreset={globalPreset}/><EntryButton/>
+                </BusinessErrorBoundary>
+            </ExampleRoutes>
+        </> : <WrappedComponents {...props} globalPreset={globalPreset}/>}
     </>;
 });
 createEntry.Example = Example;

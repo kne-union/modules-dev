@@ -1,6 +1,14 @@
 export const MCP_SERVER_NAME = 'modules-dev';
 export const MCP_PATH = '/modules-dev-mcp';
 
+export const buildMcpServerName = projectName => {
+    const suffix = String(projectName || '')
+        .trim()
+        .replace(/[^A-Za-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return suffix ? `${MCP_SERVER_NAME}-${suffix}` : MCP_SERVER_NAME;
+};
+
 export const buildDevMcpUrl = origin => {
     const base = String(origin || '').replace(/\/+$/, '');
     return `${base}${MCP_PATH}`;
@@ -12,20 +20,20 @@ export const buildCursorMcpConfig = mcpUrl => ({
     url: mcpUrl
 });
 
-export const buildCursorMcpJson = mcpUrl => json({
+export const buildCursorMcpJson = (mcpUrl, serverName = MCP_SERVER_NAME) => json({
     mcpServers: {
-        [MCP_SERVER_NAME]: buildCursorMcpConfig(mcpUrl)
+        [serverName]: buildCursorMcpConfig(mcpUrl)
     }
 });
 
-export const buildCursorInstallHref = mcpUrl => {
+export const buildCursorInstallHref = (mcpUrl, serverName = MCP_SERVER_NAME) => {
     const config = JSON.stringify(buildCursorMcpConfig(mcpUrl));
     const encoded = typeof btoa === 'function' ? btoa(config) : Buffer.from(config).toString('base64');
-    return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(MCP_SERVER_NAME)}&config=${encodeURIComponent(encoded)}`;
+    return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(serverName)}&config=${encodeURIComponent(encoded)}`;
 };
 
-export const getDevMcpClients = mcpUrl => {
-    const name = MCP_SERVER_NAME;
+export const getDevMcpClients = (mcpUrl, serverName = MCP_SERVER_NAME) => {
+    const name = serverName || MCP_SERVER_NAME;
     return [
         {
             key: 'cursor',

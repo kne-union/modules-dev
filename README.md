@@ -105,7 +105,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 ```
 
-业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页，Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
+业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页。顶栏显示当前项目目录，以及上次编译的耗时和完成时间。Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
 
 #### 命令行工具
 
@@ -480,7 +480,7 @@ const Entry = createEntry(children);
 | paths | 追加到「首页」「组件」之后的导航项 `[{ key, path, title, component }]`；`path` 相对 baseUrl（如 `/modules-dev-apis`），`component` 作为该路径的页面渲染，接收与业务组件相同的 props | array | [] |
 | apiDoc | 开发导航的接口文档。默认嗅探 `/open-api.json`，只有拿到 OpenAPI 文档才显示「接口」；拿不到则不显示。`false` 关闭；字符串或 `{ url }` 指定文档地址。`paths` 已包含 `key: 'apis'` 或 `/modules-dev-apis` 时不追加内置页 | boolean \| string \| object | true |
 
-开发导航在「接口」后固定追加「终端」（`/modules-dev-terminal`）。接口因嗅探失败而隐藏时，终端仍排在「组件」后面。页面按 `@kne/react-scripts` 终端分区：顶栏显示编译状态，左侧是主 `--cmd`，右侧是 Errors、Warnings、其余命令和浏览器日志。Local 地址行右侧的「安装 MCP」会弹出安装指引：先给出当前页的绝对地址 `{origin}/modules-dev-mcp`，再按 Cursor、WorkBuddy、Claude、VS Code、Codex 等客户端给出不含令牌的配置，并附示例提问。该页和下面的日志接口只在 `craco start` 开发态提供。
+开发导航在「接口」后固定追加「终端」（`/modules-dev-terminal`）。接口因嗅探失败而隐藏时，终端仍排在「组件」后面。页面按 `@kne/react-scripts` 终端分区：顶栏显示编译状态，左侧是主 `--cmd`，右侧是 Errors、Warnings、其余命令和浏览器日志；有 `[HPM]` 或 `Proxy error:` 日志时，Proxy 排在 Frontend 下面。顶栏显示当前项目目录，并按开发服务终端显示 `Local` 与 `Network` 地址；编译状态右侧显示上次编译耗时和完成时间。Local 行右侧的「安装 MCP」会弹出安装指引：先给出当前页的绝对地址 `{origin}/modules-dev-mcp`，有局域网地址时再给出 `Network` 的 `{networkUrl}/modules-dev-mcp`，MCP server 名为 `modules-dev-<项目名>`，再按 Cursor、WorkBuddy、Claude、VS Code、Codex 等客户端给出不含令牌的配置，并附示例提问。该页和下面的日志接口只在 `craco start` 开发态提供。
 
 ```js
 // bootstrap.js 开发分支：默认在检测到 OpenAPI 文档后显示「接口」
@@ -498,7 +498,7 @@ import('@kne/modules-dev/dist/create-entry.modern').then(module => {
 | 地址 | 说明 |
 |-----|----|
 | `POST /modules-dev-logs` | 浏览器采集脚本上报前端日志 |
-| `GET /modules-dev-logs` | 终端页查询缓存，支持 `since`、`until`、`source`、`level`、`limit`。响应同时带当前 `--cmd` 列表；`hidden` 命令的日志仍可查询，但不出现在终端面板 |
+| `GET /modules-dev-logs` | 终端页查询缓存，支持 `since`、`until`、`source`、`level`、`limit`。响应同时带当前 `--cmd` 列表、局域网 `networkUrl`、项目目录 `projectDir`，以及上次编译的 `lastCompile`（`endedAt`、`durationMs`）和当前编译进度 `compileProgress`（`running`、`ratio`、`detail`）；`hidden` 命令的日志仍可查询，但不出现在终端面板 |
 | `/modules-dev-mcp` | Streamable HTTP MCP，由 `@modelcontextprotocol/server` 与 `@modelcontextprotocol/node` 提供 |
 
 MCP 工具：

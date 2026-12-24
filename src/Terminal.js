@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createWithRemoteLoader} from '@kne/remote-loader';
-import {buildDevMcpUrl, getDevMcpClients} from './mcpInstall';
+import {buildDevMcpUrl, buildMcpServerName, getDevMcpClients} from './mcpInstall';
 import style from './terminal.module.scss';
 
 const LOGS_URL = '/modules-dev-logs';
@@ -40,7 +40,7 @@ const commandNames = (logs, commands) => {
     }
     const names = [];
     logs.forEach(item => {
-        if (item.source === 'backend' && item.command && !names.includes(item.command)) {
+        if (item.source === 'backend' && item.command && item.command !== 'proxy' && !names.includes(item.command)) {
             names.push(item.command);
         }
     });
@@ -147,6 +147,22 @@ const buildPanels = (logs, commands) => {
         });
     }
 
+    // Proxy stays last, below Frontend.
+    const proxyLogs = logs.filter(item => item.source === 'backend' && item.command === 'proxy');
+    if (proxyLogs.length) {
+        panels.push({
+            key: 'proxy',
+            title: 'Proxy',
+            kind: 'compiling',
+            meta: String(proxyLogs.length),
+            follow: true,
+            lines: proxyLogs.map(item => ({
+                text: item.message,
+                tone: 'log'
+            }))
+        });
+    }
+
     if (!panels.length) {
         panels.push({
             key: 'empty',
@@ -161,9 +177,28 @@ const buildPanels = (logs, commands) => {
     return panels;
 };
 
-const compileStatus = logs => {
+const formatCompileMeta = lastCompile => {
+    if (!lastCompile || !lastCompile.endedAt) {
+        return '';
+    }
+    const durationMs = Number(lastCompile.durationMs);
+    const seconds = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(1)}s` : '';
+    const ended = new Date(lastCompile.endedAt);
+    const time = Number.isNaN(ended.getTime()) ? '' : ended.toTimeString().slice(0, 8);
+    return [seconds, time].filter(Boolean).join('   ');
+};
+
+const compileStatus = (logs, lastCompile, compileProgress) => {
+    if (compileProgress && compileProgress.running) {
+        return {kind: 'compiling', title: compileProgress.label || 'Compiling'};
+    }
     const compileLogs = latestCompileLogs(logs);
     if (!compileLogs.length) {
+        // A successful compile used to emit no compiler log. Once the dev server
+        // has recorded a finished compile, do not stay on Compiling.
+        if (lastCompile && lastCompile.endedAt) {
+            return {kind: 'success', title: 'Compiled successfully'};
+        }
         return {kind: 'compiling', title: 'Compiling'};
     }
     if (compileLogs.some(item => item.level === 'error')) {
@@ -190,10 +225,10 @@ const copyText = async text => {
 
 const MCP_PROMPT = '用 get_logs 查询最近的开发日志；重复日志加上 dedupe: true。再用 watch_logs 看之后新产生的日志。';
 
-const McpInstallGuide = ({mcpUrl}) => {
+const McpInstallGuide = ({mcpUrl, networkMcpUrl, serverName}) => {
     const [copied, setCopied] = useState('');
     const [clientKey, setClientKey] = useState('cursor');
-    const clients = getDevMcpClients(mcpUrl);
+    const clients = getDevMcpClients(mcpUrl, serverName);
     const current = clients.find(item => item.key === clientKey) || clients[0];
 
     const copy = (key, text) => {
@@ -206,10 +241,17 @@ const McpInstallGuide = ({mcpUrl}) => {
 
     return <div className={style.mcpGuide}>
         <p className={style.mcpGuideText}>在 AI 客户端（Cursor、WorkBuddy、Claude、VS Code、Codex 等）中安装 MCP，即可查询开发日志。开发服务已在当前地址提供该 MCP，无需令牌，地址必须使用当前页的绝对 URL。</p>
-        <div className={style.mcpGuideRow}>
-            <span>地址</span>
-            <code>{mcpUrl}</code>
-            <button type="button" onClick={() => copy('url', mcpUrl)}>{copied === 'url' ? '已复制' : '复制'}</button>
+        <div className={style.mcpAddresses}>
+            <div className={style.mcpGuideRow}>
+                <span>Local</span>
+                <code>{mcpUrl}</code>
+                <button type="button" onClick={() => copy('url', mcpUrl)}>{copied === 'url' ? '已复制' : '复制'}</button>
+            </div>
+            {networkMcpUrl && networkMcpUrl !== mcpUrl ? <div className={style.mcpGuideRow}>
+                <span>Network</span>
+                <code>{networkMcpUrl}</code>
+                <button type="button" onClick={() => copy('network', networkMcpUrl)}>{copied === 'network' ? '已复制' : '复制'}</button>
+            </div> : null}
         </div>
         <h4 className={style.mcpGuideTitle}>选择 AI 客户端，写入配置</h4>
         <div className={style.mcpClients} role="radiogroup" aria-label="选择 AI 客户端">
@@ -230,7 +272,7 @@ const McpInstallGuide = ({mcpUrl}) => {
         </div>
         <pre className={style.mcpGuideCode}>{current.content}</pre>
         <h4 className={style.mcpGuideTitle}>开始使用</h4>
-        <p className={style.mcpGuideText}>重启或刷新客户端的 MCP 列表，确认 modules-dev 已连接，然后直接对话。</p>
+        <p className={style.mcpGuideText}>重启或刷新客户端的 MCP 列表，确认 {serverName} 已连接，然后直接对话。</p>
         <div className={style.mcpPrompt}>
             <pre>{MCP_PROMPT}</pre>
             <button type="button" onClick={() => copy('prompt', MCP_PROMPT)}>{copied === 'prompt' ? '已复制' : '复制示例提问'}</button>
@@ -294,10 +336,16 @@ const Terminal = createWithRemoteLoader({
     const modal = useModal();
     const [logs, setLogs] = useState([]);
     const [commands, setCommands] = useState([]);
+    const [networkUrl, setNetworkUrl] = useState('');
+    const [projectDir, setProjectDir] = useState('');
+    const [compileMeta, setCompileMeta] = useState('');
+    const [lastCompile, setLastCompile] = useState(null);
+    const [compileProgress, setCompileProgress] = useState(null);
     const [error, setError] = useState('');
 
     useEffect(() => {
         let cancelled = false;
+        let timer = 0;
         const load = () => {
             fetch(LOGS_URL).then(res => res.json()).then(payload => {
                 if (cancelled) {
@@ -310,33 +358,47 @@ const Terminal = createWithRemoteLoader({
                 setError('');
                 setLogs(Array.isArray(payload && payload.logs) ? payload.logs : []);
                 setCommands(Array.isArray(payload && payload.commands) ? payload.commands : []);
+                setNetworkUrl(payload && payload.networkUrl ? String(payload.networkUrl) : '');
+                setProjectDir(payload && payload.projectDir ? String(payload.projectDir) : '');
+                setLastCompile(payload && payload.lastCompile ? payload.lastCompile : null);
+                setCompileMeta(formatCompileMeta(payload && payload.lastCompile));
+                setCompileProgress(payload && payload.compileProgress ? payload.compileProgress : null);
+                timer = setTimeout(load, payload && payload.compileProgress && payload.compileProgress.running ? 250 : 1000);
             }).catch(err => {
                 if (!cancelled) {
                     setError(err.message || '日志加载失败');
+                    timer = setTimeout(load, 1000);
                 }
             });
         };
         load();
-        const timer = setInterval(load, 1000);
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            clearTimeout(timer);
         };
     }, []);
 
     const panels = useMemo(() => buildPanels(logs, commands), [logs, commands]);
-    const status = useMemo(() => compileStatus(logs), [logs]);
+    const status = useMemo(() => compileStatus(logs, lastCompile, compileProgress), [logs, lastCompile, compileProgress]);
+    const progressPercent = compileProgress && compileProgress.running
+        ? Math.floor(Math.max(0, Math.min(1, Number(compileProgress.ratio) || 0)) * 100)
+        : 0;
     const projectName = useMemo(() => readProjectName(logs), [logs]);
     const [left, ...right] = panels;
-    const localUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const mcpUrl = buildDevMcpUrl(localUrl);
+    const pageOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    const localUrl = typeof window !== 'undefined'
+        ? `${window.location.protocol}//localhost${window.location.port ? `:${window.location.port}` : ''}`
+        : '';
+    const mcpUrl = buildDevMcpUrl(pageOrigin);
+    const networkMcpUrl = networkUrl ? buildDevMcpUrl(networkUrl) : '';
+    const serverName = buildMcpServerName(projectName);
     const openMcpGuide = () => {
         modal({
             title: '安装 MCP',
             size: 'large',
             footer: null,
             maskClosable: true,
-            children: <McpInstallGuide mcpUrl={mcpUrl}/>
+            children: <McpInstallGuide mcpUrl={mcpUrl} networkMcpUrl={networkMcpUrl} serverName={serverName}/>
         });
     };
 
@@ -347,13 +409,31 @@ const Terminal = createWithRemoteLoader({
                     <span className={style.badge}>{projectName}</span>
                     <span className={style.signature}>Powered by <b>kne-union</b> https://github.com/kne-union</span>
                 </div>
+                {projectDir ? <div className={style.directory}>
+                    <span className={style.directoryLabel}>Directory</span>
+                    <span className={style.directoryValue} title={projectDir}>{projectDir}</span>
+                </div> : null}
                 <div className={style.url}>
                     <span>Local</span>
                     <span className={style.urlValue}>{localUrl}</span>
+                    {networkUrl ? <>
+                        <span className={style.urlNetwork}>Network</span>
+                        <span className={style.urlValue}>{networkUrl}</span>
+                    </> : null}
                     <button type="button" className={style.mcpToggle} onClick={openMcpGuide}>安装 MCP</button>
                 </div>
                 <div className={style.status}>
-                    <span>{MARKS[status.kind]} {error || status.title}</span>
+                    <span className={style.statusMain}>
+                        <span>{MARKS[status.kind]} {error || status.title}</span>
+                        {status.kind === 'compiling' && compileProgress && compileProgress.running ? <>
+                            <span className={style.progressTrack}>
+                                <span className={style.progressFill} style={{width: `${progressPercent}%`}}/>
+                            </span>
+                            <span className={style.progressPercent}>{progressPercent}%</span>
+                            {compileProgress.detail ? <span className={style.progressDetail}>{compileProgress.detail}</span> : null}
+                        </> : null}
+                    </span>
+                    {compileMeta ? <span className={style.compileMeta}>{compileMeta}</span> : null}
                 </div>
             </header>
             <div className={style.body}>

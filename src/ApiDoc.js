@@ -1,14 +1,11 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {createWithRemoteLoader} from '@kne/remote-loader';
 import {Result, Spin} from 'antd';
 import {loadOpenApiDoc, readAccessToken} from './openApiDoc';
+import {pickOperationDoc} from './requestDetail';
 import style from './api-doc.module.scss';
 
-const ApiDoc = createWithRemoteLoader({
-    modules: ['components-core:Layout@Page', 'components-thirdparty:PostCat@OpenApiView']
-})(({remoteModules, preset, globalPreset, apiDocUrl}) => {
-    const [Page, OpenApiView] = remoteModules;
-    const runtimePreset = preset || globalPreset;
+const useOpenApi = (runtimePreset, apiDocUrl) => {
     const [state, setState] = useState({loading: true});
 
     useEffect(() => {
@@ -47,6 +44,16 @@ const ApiDoc = createWithRemoteLoader({
         };
     }, [runtimePreset, apiDocUrl]);
 
+    return state;
+};
+
+const ApiDoc = createWithRemoteLoader({
+    modules: ['components-core:Layout@Page', 'components-thirdparty:PostCat@OpenApiView']
+})(({remoteModules, preset, globalPreset, apiDocUrl}) => {
+    const [Page, OpenApiView] = remoteModules;
+    const runtimePreset = preset || globalPreset;
+    const state = useOpenApi(runtimePreset, apiDocUrl);
+
     let content = <Spin style={{display: 'block', margin: '40px auto'}}/>;
     if (!state.loading && (state.error || !state.doc)) {
         content = <Result
@@ -66,6 +73,32 @@ const ApiDoc = createWithRemoteLoader({
     }
 
     return <Page menu={null} className={style.page}>{content}</Page>;
+});
+
+// Shows only the operation that serves one recorded request.
+export const ApiOperation = createWithRemoteLoader({
+    modules: ['components-thirdparty:PostCat@OpenApiView']
+})(({remoteModules, preset, apiDocUrl, method, url}) => {
+    const [OpenApiView] = remoteModules;
+    const state = useOpenApi(preset, apiDocUrl);
+    const doc = useMemo(() => state.doc ? pickOperationDoc(state.doc, {
+        method,
+        url,
+        origin: window.location.origin
+    }) : null, [state.doc, method, url]);
+
+    if (state.loading) {
+        return <Spin style={{display: 'block', margin: '40px auto'}}/>;
+    }
+    if (state.error) {
+        return <Result status="error" title="接口文档加载失败" subTitle={state.error.message}/>;
+    }
+    if (!doc) {
+        return <Result status="info" title="接口文档里没有这个接口" subTitle={`${method} ${url}`}/>;
+    }
+    return <div className={style.operation}>
+        <OpenApiView data={doc} envs={state.envs} apiActionsOpen={false} caseActionsOpen={false}/>
+    </div>;
 });
 
 export default ApiDoc;

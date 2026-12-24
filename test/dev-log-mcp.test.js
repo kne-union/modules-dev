@@ -2,7 +2,8 @@ const http = require('http');
 const {expect} = require('chai');
 const {Client, StreamableHTTPClientTransport} = require('@modelcontextprotocol/client');
 const {sharedCache} = require('../lib/dev-log-cache');
-const {MCP_PATH} = require('../lib/dev-log-mcp');
+const {MCP_PATH, queryLogs} = require('../lib/dev-log-mcp');
+const switchStore = require('../lib/dev-log-switches');
 const plugin = require('../lib/craco-dev-log-plugin');
 const remoteComponentsPlugin = require('../lib/craco-remote-components-plugin');
 
@@ -78,6 +79,96 @@ describe('modules-dev MCP 与日志接口', () => {
         expect(payload.logs[0].message).to.equal('browser boom');
     });
 
+    it('POST 操作日志和请求日志保留来源，其它来源仍记为 frontend', async () => {
+        const posted = await fetch(`${origin}/modules-dev-logs`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                logs: [{
+                    time: '2026-12-23T08:00:00.000Z',
+                    source: 'action',
+                    message: 'click button "保存" @ /form',
+                    detail: {
+                        type: 'click',
+                        page: '/form',
+                        target: {tag: 'button', id: 'save', text: '保存'}
+                    }
+                }, {
+                    time: '2026-12-23T08:00:01.000Z',
+                    source: 'request',
+                    level: 'warn',
+                    message: 'GET /api/jobs 404 18ms @ /jobs',
+                    detail: {
+                        request: {method: 'GET', url: '/api/jobs', headers: {'x-token': 'abc'}, body: ''},
+                        response: {status: 404, headers: {}, body: '{"error":"missing"}'}
+                    }
+                }, {
+                    time: '2026-12-23T08:00:02.000Z',
+                    source: 'backend',
+                    message: 'should stay frontend'
+                }]
+            })
+        });
+        expect(posted.status).to.equal(200);
+        const actionPayload = await (await fetch(`${origin}/modules-dev-logs?source=action`)).json();
+        expect(actionPayload.logs).to.have.length(1);
+        expect(actionPayload.logs[0].source).to.equal('action');
+        expect(actionPayload.logs[0].message).to.equal('click button "保存" @ /form');
+        expect(actionPayload.logs[0].detail).to.be.a('string');
+        const actionDetailId = actionPayload.logs[0].detail.split(/[/\\]/).pop().replace(/\.json$/, '');
+        const actionDetail = await (await fetch(`${origin}/modules-dev-logs?detail=${actionDetailId}`)).json();
+        expect(actionDetail.target.id).to.equal('save');
+        expect(actionDetail.target.text).to.equal('保存');
+        const requestPayload = await (await fetch(`${origin}/modules-dev-logs?source=request`)).json();
+        expect(requestPayload.logs).to.have.length(1);
+        expect(requestPayload.logs[0].source).to.equal('request');
+        expect(requestPayload.logs[0].message).to.equal('GET /api/jobs 404 18ms @ /jobs');
+        expect(requestPayload.logs[0].detail).to.be.a('string');
+        const detailId = requestPayload.logs[0].detail.split(/[/\\]/).pop().replace(/\.json$/, '');
+        const detailPayload = await (await fetch(`${origin}/modules-dev-logs?detail=${detailId}`)).json();
+        expect(detailPayload.request.headers['x-token']).to.equal('abc');
+        expect(detailPayload.response.body).to.equal('{"error":"missing"}');
+        const frontendPayload = await (await fetch(`${origin}/modules-dev-logs?source=frontend`)).json();
+        expect(frontendPayload.logs.map(item => item.message)).to.deep.equal(['should stay frontend']);
+    });
+
+    it('日志开关由开发服务保存，并随采集脚本下发', async () => {
+        const saved = switchStore.readSwitches();
+        const post = switches => fetch(`${origin}/modules-dev-logs`, {
+            method: 'POST',
+            body: JSON.stringify({switches})
+        }).then(res => res.json());
+        try {
+            expect((await post({action: true, request: false})).switches).to.deep.equal({action: true, request: false});
+            expect((await post({request: true, other: true})).switches).to.deep.equal({action: true, request: true});
+            const polled = await (await fetch(`${origin}/modules-dev-logs?switches=1`)).json();
+            expect(polled).to.deep.equal({switches: {action: true, request: true}});
+            let script = '';
+            plugin.collectorMiddleware({method: 'GET', url: plugin.COLLECTOR_PATH}, {
+                setHeader() {},
+                end: text => {
+                    script = text;
+                }
+            });
+            expect(script.split('\n')[0]).to.equal('window.__MODULES_DEV_LOG_SWITCHES__ = {"action":true,"request":true};');
+        } finally {
+            switchStore.updateSwitches(saved);
+        }
+    });
+
+    it('按浏览器和窗口标识区分日志，去重不合并不同窗口', () => {
+        const push = (source, windowId) => sharedCache.push({source, message: 'same', clientId: 'browser-a', windowId});
+        push('frontend', 'win-1');
+        push('request', 'win-1');
+        push('action', 'win-1');
+        push('frontend', 'win-2');
+        push('frontend', 'win-2');
+        expect(queryLogs(sharedCache, {windowId: 'win-1'}).map(item => item.source)).to.have.members(['frontend', 'request', 'action']);
+        expect(queryLogs(sharedCache, {clientId: 'browser-a'})).to.have.length(5);
+        expect(queryLogs(sharedCache, {clientId: 'browser-b'})).to.have.length(0);
+        expect(queryLogs(sharedCache, {source: 'frontend', dedupe: true}).map(item => item.windowId)).to.have.members(['win-1', 'win-2']);
+    });
+
     it('GET 带上当前项目目录和上次编译耗时', async () => {
         plugin.recordCompileDone({startTime: 1_000, endTime: 3_500});
         const response = await fetch(`${origin}/modules-dev-logs`);
@@ -134,6 +225,30 @@ describe('modules-dev MCP 与日志接口', () => {
         expect(logs[0].message).to.equal('console error');
 
         sharedCache.push({
+            time: '2026-12-23T08:06:00.000Z',
+            source: 'action',
+            level: 'log',
+            message: 'click button "保存" @ /form'
+        });
+        const actions = await client.callTool({
+            name: 'get_logs',
+            arguments: {source: 'action'}
+        });
+        expect(JSON.parse(actions.content[0].text).logs.map(item => item.message)).to.deep.equal(['click button "保存" @ /form']);
+
+        sharedCache.push({
+            time: '2026-12-23T08:07:00.000Z',
+            source: 'request',
+            level: 'log',
+            message: 'GET /api/jobs 200 9ms @ /jobs'
+        });
+        const requests = await client.callTool({
+            name: 'get_logs',
+            arguments: {source: 'request'}
+        });
+        expect(JSON.parse(requests.content[0].text).logs.map(item => item.message)).to.deep.equal(['GET /api/jobs 200 9ms @ /jobs']);
+
+        sharedCache.push({
             time: '2026-12-23T08:05:00.000Z',
             source: 'frontend',
             level: 'error',
@@ -179,6 +294,33 @@ describe('modules-dev MCP 与日志接口', () => {
 
         controller.abort();
         await watching.catch(() => {});
+    });
+
+    it('关闭前清掉操作日志、请求日志和详情文件', async () => {
+        const posted = await fetch(`${origin}/modules-dev-logs`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                logs: [{
+                    time: '2026-12-23T08:00:00.000Z',
+                    source: 'action',
+                    message: 'click button',
+                    detail: {type: 'click'}
+                }, {
+                    time: '2026-12-23T08:00:01.000Z',
+                    source: 'frontend',
+                    message: 'keep frontend'
+                }]
+            })
+        });
+        expect(posted.status).to.equal(200);
+        const before = await (await fetch(`${origin}/modules-dev-logs?source=action`)).json();
+        const detailFile = before.logs[0].detail;
+        expect(detailFile).to.be.a('string');
+        plugin.clearSessionLogs();
+        expect(require('fs').existsSync(detailFile)).to.equal(false);
+        const after = await (await fetch(`${origin}/modules-dev-logs`)).json();
+        expect(after.logs.map(item => item.message)).to.deep.equal(['keep frontend']);
     });
 
     it('CracoRemoteComponentsPlugin 已注册日志插件', () => {

@@ -7,3 +7,15 @@
   height: 100%;
   min-height: 0;
 }
+
+.operation {
+  height: 70vh;
+  overflow: auto;
+}
+
+// Only one operation is shown, so the list and its narrow-screen trigger are noise.
+// OpenApiView has no prop for this; its class names keep the readable part in the build.
+.operation :global([class*='open-api-aside']),
+.operation :global([class*='open-api-menu-trigger']) {
+  display: none;
+}

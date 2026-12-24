@@ -105,7 +105,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 ```
 
-业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页。顶栏显示当前项目目录，以及上次编译的耗时和完成时间。Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
+业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页。顶栏显示当前项目目录，以及上次编译的耗时和完成时间。Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。终端状态栏的「操作日志」开关打开后，列表记录业务页面的点击、输入、提交和路由变化；`modules-dev-*` 页面上的操作不计入。两个日志开关保存在开发服务上，打开后所有浏览器和窗口都会记录，重启开发服务后仍保持。页面、控件和字段详情（控件带可用于 `document.querySelector` 的 `selector`，空字段不写入）写入系统临时目录 `modules-dev-actions` 下的缓存文件，密码仍记为 `***`。「请求日志」开关打开后，列表记录页面发出的 `fetch` 和 `XMLHttpRequest` 的方法、地址、状态码和耗时。请求头、请求正文、响应头和响应正文写入系统临时目录 `modules-dev-requests` 下的缓存文件。两个目录下都按开发服务的进程号分子目录，多个项目同时运行互不影响。两类日志的 `detail` 字段都是缓存文件的绝对路径。弹窗里选中一条会读取对应文件，并用 JSONView 展示；请求日志可以「重放」（非 GET / HEAD / OPTIONS 请求先确认，正文记录不完整的不能重放），导航显示「接口」时还可以用「接口文档」打开当前这一条接口的文档；MCP 用 `source=action` 或 `source=request` 查到 `detail` 后可自行读取该文件。`/modules-dev-logs`、`/modules-dev-mcp`、采集脚本和热更新请求不计入。缓存默认 5000 条，超出后丢掉最旧记录，对应的操作或请求详情文件一并删除。开发服务关闭前会清掉操作日志、请求日志和这两类缓存文件；下次启动也会清掉上次异常退出留下的文件。
 
 #### 命令行工具
 
@@ -493,20 +493,20 @@ import('@kne/modules-dev/dist/create-entry.modern').then(module => {
 
 #### 开发日志与 MCP
 
-`CracoRemoteComponentsPlugin` 在开发服务上收集浏览器 console / 未捕获异常、`--cmd` 后端输出和编译错误警告。缓存默认 5000 条，超出后丢掉最旧记录。浏览器挂钩会先调用原来的 `console` 方法，DevTools 仍显示原文。前端错误和警告会保留堆栈：参数里的 `Error` 用它自己的 `stack`，否则补上这次 console 调用的调用栈。未捕获异常优先记 `event.error.stack`。终端页默认只显示首行，堆栈与浏览器一样收起，点击后再展开。
+`CracoRemoteComponentsPlugin` 在开发服务上收集浏览器 console / 未捕获异常、`--cmd` 后端输出和编译错误警告。缓存默认 5000 条，超出后丢掉最旧记录。操作日志和请求日志的详情缓存在开发服务关闭前清理。浏览器挂钩会先调用原来的 `console` 方法，DevTools 仍显示原文。前端错误和警告会保留堆栈：参数里的 `Error` 用它自己的 `stack`，否则补上这次 console 调用的调用栈。未捕获异常优先记 `event.error.stack`。终端页默认只显示首行，堆栈与浏览器一样收起，点击后再展开。
 
 | 地址 | 说明 |
 |-----|----|
-| `POST /modules-dev-logs` | 浏览器采集脚本上报前端日志 |
-| `GET /modules-dev-logs` | 终端页查询缓存，支持 `since`、`until`、`source`、`level`、`limit`。响应同时带当前 `--cmd` 列表、局域网 `networkUrl`、项目目录 `projectDir`，以及上次编译的 `lastCompile`（`endedAt`、`durationMs`）和当前编译进度 `compileProgress`（`running`、`ratio`、`detail`）；`hidden` 命令的日志仍可查询，但不出现在终端面板 |
+| `POST /modules-dev-logs` | 浏览器采集脚本上报前端日志；`source` 为 `action` 时记为操作日志，为 `request` 时记为请求日志。正文为 `{"switches":{"action":true}}` 时改为更新日志开关 |
+| `GET /modules-dev-logs` | 终端页查询缓存，支持 `since`、`until`、`source`、`level`、`clientId`、`windowId`、`limit`。`switches=1` 时只返回操作日志和请求日志的开关状态。`detail=<id>` 时返回对应请求缓存文件的内容。响应同时带当前 `--cmd` 列表、局域网 `networkUrl`、项目目录 `projectDir`，以及上次编译的 `lastCompile`（`endedAt`、`durationMs`）和当前编译进度 `compileProgress`（`running`、`ratio`、`detail`）；`hidden` 命令的日志仍可查询，但不出现在终端面板 |
 | `/modules-dev-mcp` | Streamable HTTP MCP，由 `@modelcontextprotocol/server` 与 `@modelcontextprotocol/node` 提供 |
 
 MCP 工具：
 
 | 工具 | 说明 |
 |-----|----|
-| `get_logs` | 按时间查询仍留在缓存中的日志。`since` / `until` 接受 ISO 时间或毫秒时间戳，闭区间；只传 `since` 查到现在，只传 `until` 查到该时刻。可再叠加 `source`、`level`、`limit`。`dedupe: true` 时，`source`、`level`、`command`、`message` 都相同的日志只保留时间最新的一条，然后再应用 `limit`。结果按时间升序 |
-| `watch_logs` | 保持 SSE 流，持续输出之后新产生的日志，直到客户端取消。可用 `source`、`level` 过滤 |
+| `get_logs` | 按时间查询仍留在缓存中的日志。`since` / `until` 接受 ISO 时间或毫秒时间戳，闭区间；只传 `since` 查到现在，只传 `until` 查到该时刻。可再叠加 `source`（`frontend` / `backend` / `compiler` / `action` / `request`）、`level`、`clientId`、`windowId`、`limit`。前端、操作和请求日志都带 `clientId`（同一浏览器相同，存 `localStorage`）和 `windowId`（同一标签页相同，存 `sessionStorage`），用同一个 `windowId` 查询即可把三类日志对应起来。`dedupe: true` 时，`source`、`level`、`command`、`message`、`clientId`、`windowId` 都相同的日志只保留时间最新的一条，然后再应用 `limit`。结果按时间升序 |
+| `watch_logs` | 保持 SSE 流，持续输出之后新产生的日志，直到客户端取消。可用 `source`、`level`、`clientId`、`windowId` 过滤 |
 
 `get_logs` 示例：`{"since":"2026-12-23T08:00:00.000Z","until":"2026-12-23T08:10:00.000Z","source":"frontend","level":"error","dedupe":true}`。已被挤出 5000 条缓存的记录查不到。后端与编译日志需要 `@kne/react-scripts` 把 `--cmd` 输出和 webpack 诊断送到同进程日志桥；未使用 `--cmd` 时后端区为空。
 

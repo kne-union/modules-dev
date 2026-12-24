@@ -24,6 +24,25 @@ describe('dev log cache', () => {
         expect(cache.query({since: Date.parse('2026-12-23T08:00:02.000Z')}).map(item => item.message)).to.deep.equal(['c']);
         expect(cache.query({until: '2026-12-23T08:00:00.000Z'}).map(item => item.message)).to.deep.equal(['a']);
         expect(cache.query({source: 'backend', level: 'warn'}).map(item => item.message)).to.deep.equal(['b']);
+        cache.push({time: '2026-12-23T08:00:03.000Z', source: 'action', level: 'log', message: 'click button'});
+        expect(cache.query({source: 'action'}).map(item => item.message)).to.deep.equal(['click button']);
+        cache.push({
+            time: '2026-12-23T08:00:04.000Z',
+            source: 'request',
+            level: 'warn',
+            message: 'GET /api/jobs 404 12ms',
+            detail: '/tmp/modules-dev-requests/abc.json'
+        });
+        expect(cache.query({source: 'request'})[0].detail).to.equal('/tmp/modules-dev-requests/abc.json');
+    });
+
+    it('可以只清掉操作日志和请求日志', () => {
+        const cache = createLogCache(10);
+        cache.push({time: '2026-12-23T08:00:00.000Z', source: 'frontend', level: 'log', message: 'keep'});
+        cache.push({time: '2026-12-23T08:00:01.000Z', source: 'action', level: 'log', message: 'click'});
+        cache.push({time: '2026-12-23T08:00:02.000Z', source: 'request', level: 'log', message: 'GET /api'});
+        cache.clearSources(['action', 'request']);
+        expect(cache.query().map(item => item.message)).to.deep.equal(['keep']);
     });
 
     it('非法时间参数直接报错', () => {

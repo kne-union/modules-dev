@@ -123,7 +123,7 @@ const createEntry = (WrappedComponents, options = {}) => (({
         key: 'terminal',
         path: `${baseUrl}/modules-dev-terminal`,
         title: '终端',
-        element: <Terminal/>
+        element: <Terminal preset={runtimePreset} apiDocUrl={builtinApiDocPath.length ? apiDocOption.url : ''}/>
     }];
     return <>
         {Object.keys(readme).length > 0 ?

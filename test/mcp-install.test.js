@@ -36,4 +36,17 @@ describe('dev MCP install guide', () => {
         });
         expect(clients.find(item => item.key === 'claude-code').content).to.equal(`claude mcp add --transport http modules-dev ${url}`);
     });
+
+    it('MCP server 名带上当前项目名后缀', () => {
+        const url = 'http://localhost:3040/modules-dev-mcp';
+        const name = helpers.buildMcpServerName('ai-interview-flowup');
+        expect(name).to.equal('modules-dev-ai-interview-flowup');
+        expect(helpers.buildMcpServerName('@kne/foo')).to.equal('modules-dev-kne-foo');
+        expect(JSON.parse(helpers.buildCursorMcpJson(url, name)).mcpServers[name]).to.deep.equal({url});
+        const href = helpers.buildCursorInstallHref(url, name);
+        expect(href.includes(`name=${encodeURIComponent(name)}`)).to.equal(true);
+        const clients = helpers.getDevMcpClients(url, name);
+        expect(clients.find(item => item.key === 'claude-code').content).to.equal(`claude mcp add --transport http ${name} ${url}`);
+        expect(JSON.parse(clients.find(item => item.key === 'vscode').content).servers[name]).to.deep.equal({type: 'http', url});
+    });
 });

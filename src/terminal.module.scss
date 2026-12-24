@@ -81,7 +81,39 @@
   color: #8b949e;
 }
 
-.signature b,
+.signature b {
+  color: #d2a8ff;
+  font-weight: 700;
+}
+
+.directory {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.directoryLabel {
+  display: inline-block;
+  min-width: 72px;
+  color: #39c5cf;
+  font-weight: 700;
+}
+
+.directoryValue {
+  min-width: 0;
+  overflow: hidden;
+  color: #c9d1d9;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compileMeta {
+  flex-shrink: 0;
+  color: #8b949e;
+  font-weight: 400;
+}
+
 .url span:first-child {
   font-weight: 700;
 }
@@ -106,8 +138,15 @@
   overflow: hidden;
   color: #39c5cf;
   font-weight: 400;
+  text-decoration: underline;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.urlNetwork {
+  margin-left: 16px;
+  color: #d2a8ff;
+  font-weight: 700;
 }
 
 .mcpToggle {
@@ -220,9 +259,26 @@
   margin-top: 12px;
 }
 
+.mcpAddresses {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.mcpAddresses .mcpGuideRow {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcpAddresses .mcpGuideRow {
+  margin-top: 0;
+}
+
 .mcpGuideRow span:first-child {
-  min-width: 36px;
-  font-weight: 700;
+  flex: none;
+  color: rgba(0, 0, 0, 0.65);
+  font-weight: 600;
 }
 
 .mcpGuideRow code,
@@ -231,8 +287,15 @@
 }
 
 .mcpGuideRow code {
+  flex: 1;
   min-width: 0;
+  padding: 4px 8px;
   overflow: hidden;
+  border-radius: 6px;
+  background: #f5f5f5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -251,6 +314,7 @@
 }
 
 .mcpGuideRow button {
+  flex: none;
   margin-left: auto;
 }
 
@@ -276,6 +340,34 @@
 .status {
   margin-top: 8px;
   font-weight: 700;
+}
+
+.statusMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.progressTrack {
+  display: inline-block;
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #21262d;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: #39c5cf;
+}
+
+.progressPercent,
+.progressDetail {
+  color: #8b949e;
+  font-weight: 400;
 }
 
 .compiling .status {
@@ -411,7 +503,9 @@
   .titleRow,
   .status,
   .panelHead,
+  .directory,
   .url,
+  .mcpAddresses,
   .mcpGuideRow,
   .mcpCodeHead,
   .mcpPrompt {
@@ -419,8 +513,13 @@
     align-items: flex-start;
   }
 
+  .mcpAddresses .mcpGuideRow {
+    width: 100%;
+  }
+
   .mcpToggle,
-  .mcpGuideRow button {
+  .mcpGuideRow button,
+  .urlNetwork {
     margin-left: 0;
   }
 

@@ -91,7 +91,7 @@ if (process.env.NODE_ENV === 'development') {
 }
 ```
 
-业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页，Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
+业务项目的开发导航会嗅探 `/open-api.json`，只有拿到文档才显示「接口」；拿不到就不显示。`createEntry(App, { apiDoc: false })` 可关闭。组件库示例走 `ExampleRoutes`，不会出现这一项。开发导航在接口后提供「终端」页。顶栏显示当前项目目录，以及上次编译的耗时和完成时间。Local 地址行右侧的「安装 MCP」会弹出常见 AI 客户端的安装指引。开发服务通过 `/modules-dev-mcp` 暴露 Streamable HTTP MCP：`get_logs` 按时间查询缓存日志，`watch_logs` 用 SSE 持续输出新日志。缓存默认 5000 条，超出后丢掉最旧记录。
 
 ### 命令行工具
 

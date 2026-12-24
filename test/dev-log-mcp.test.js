@@ -24,6 +24,7 @@ describe('modules-dev MCP 与日志接口', () => {
 
     beforeEach(async () => {
         sharedCache.clear();
+        plugin.resetCompileTiming();
         ({server, origin} = await listen((req, res) => {
             plugin.mcpMiddleware(req, res, () => {
                 plugin.logsMiddleware(req, res, () => {
@@ -64,11 +65,26 @@ describe('modules-dev MCP 与日志接口', () => {
         const missedPayload = await missed.json();
         expect(missedPayload.logs).to.deep.equal([]);
         expect(missedPayload.commands).to.be.an('array');
+        expect(missedPayload.projectDir).to.equal(process.cwd());
+        expect(missedPayload.lastCompile).to.equal(null);
+        expect(missedPayload).to.have.property('compileProgress');
+        if (missedPayload.networkUrl) {
+            expect(missedPayload.networkUrl).to.match(/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
+        }
         const hit = await fetch(`${origin}/modules-dev-logs?since=2026-12-23T08:00:00.000Z&until=2026-12-23T08:00:00.000Z&level=error`);
         const payload = await hit.json();
         expect(payload.logs).to.have.length(1);
         expect(payload.logs[0].source).to.equal('frontend');
         expect(payload.logs[0].message).to.equal('browser boom');
+    });
+
+    it('GET 带上当前项目目录和上次编译耗时', async () => {
+        plugin.recordCompileDone({startTime: 1_000, endTime: 3_500});
+        const response = await fetch(`${origin}/modules-dev-logs`);
+        const payload = await response.json();
+        expect(payload.projectDir).to.equal(process.cwd());
+        expect(payload.lastCompile.durationMs).to.equal(2500);
+        expect(payload.lastCompile.endedAt).to.equal(new Date(3500).toISOString());
     });
 
     it('能读出 hidden 的 --cmd，供终端页隐藏对应面板', () => {
